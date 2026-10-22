@@ -1,0 +1,83 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept licenses and install build tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || true
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Expo prebuild (generate android project)
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Ensure NDK and CMake
+        run: |
+          set +e
+          NDK=$(grep -rhoE 'ndkVersion *= *"[0-9]+\.[0-9]+\.[0-9]+"' android | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          echo "Detected NDK: ${NDK:-<none>}"
+          sdkmanager "cmake;3.22.1" >/dev/null 2>&1
+          if [ -n "$NDK" ]; then sdkmanager "ndk;$NDK" >/dev/null 2>&1; fi
+          true
+
+      - name: Build release APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Locate APK
+        run: find android/app/build/outputs/apk -name '*.apk' -print
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ahlulhadits-apk
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Publish latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: أهل الحديث — APK
+          body: |
+            نسخة أندرويد من تطبيق «أهل الحديث» (تُبنى تلقائيًا من مجلد `mobile/`).
+          files: mobile/android/app/build/outputs/apk/release/*.apk
+          make_latest: true

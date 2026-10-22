@@ -2,13 +2,17 @@
 
 Port ke web dari program Windows «جامع خادم الحرمين الشريفين / جامع السنة النبوية».
 
-Repo ini memuat **dua** aplikasi web:
+Repo ini memuat dua aplikasi web dan satu aplikasi Android:
 
 | Folder | Isi |
 |---|---|
 | `web/` | Versi **asli/identik** dengan program Windows (Node `node:sqlite` + HTML/CSS/JS biasa). Nama aplikasi sengaja tidak diubah. |
 | `syntaf/` | Versi **redesign** (Laravel API + React/TypeScript), dengan login & penyimpanan (bookmark/catatan/riwayat) dan UI ala macOS Tahoe. Fiturnya sama. |
+| `mobile/` | Aplikasi **Android** «أهل الحديث» (React Native + Expo) memakai backend yang sama (`hadits.alwafi.ac.id`). Semua fitur ada: pencarian, تخريج/أحكام/أسانيد/متون/شواهد, تراجم الرواة, الآيات, الغريب, المقارنة, المفضلة/الملاحظات/السجل. |
 | `tools/` | Skrip Python untuk mengekstrak & membangun corpus dari data asli. |
+
+APK dibangun otomatis lewat GitHub Actions (`.github/workflows/android-apk.yml`) dan
+diterbitkan sebagai Release `apk-latest`. Detail ada di `mobile/README.md`.
 
 ## Data corpus (tidak ada di git)
 
