@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -33,13 +37,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept licenses and install build tools
+      - name: Android SDK licenses and packages
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || true
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || \
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
+          "$SDKMANAGER" --list_installed | tail -20 || true
 
       - name: Install dependencies
         run: npm ci
@@ -50,10 +54,12 @@ jobs:
       - name: Ensure NDK and CMake
         run: |
           set +e
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           NDK=$(grep -rhoE 'ndkVersion *= *"[0-9]+\.[0-9]+\.[0-9]+"' android | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
           echo "Detected NDK: ${NDK:-<none>}"
-          sdkmanager "cmake;3.22.1" >/dev/null 2>&1
-          if [ -n "$NDK" ]; then sdkmanager "ndk;$NDK" >/dev/null 2>&1; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1
+          "$SDKMANAGER" "cmake;3.22.1" >/dev/null 2>&1
+          if [ -n "$NDK" ]; then "$SDKMANAGER" "ndk;$NDK" >/dev/null 2>&1; fi
           true
 
       - name: Build release APK
