@@ -1,8 +1,8 @@
+import { useEffect, useState } from 'react'
 import { useApp } from '../store'
 import { useAuth } from '../auth'
 import { apiDelete, apiGet, apiPost } from '../api'
 import type { Bookmark } from '../types'
-import { useState } from 'react'
 
 export default function Toolbar() {
   const app = useApp()
@@ -10,6 +10,29 @@ export default function Toolbar() {
   const [saved, setSaved] = useState(false)
 
   const canUse = !!app.current
+  const kind = app.mode
+  const curId = app.current?.id
+
+  // Keep the star in sync with what is actually stored for the current item.
+  // (Before it was local-only: an already-saved hadith showed as ☆ and the
+  // first click re-added it instead of removing.)
+  useEffect(() => {
+    let alive = true
+    if (!auth.user || !curId) {
+      setSaved(false)
+      return
+    }
+    apiGet<{ bookmarks: Bookmark[] }>('/api/me/bookmarks')
+      .then((d) => {
+        if (alive) setSaved(d.bookmarks.some((b) => b.item_id === curId && b.kind === kind))
+      })
+      .catch(() => {
+        if (alive) setSaved(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [auth.user, curId, kind])
 
   const toggleBookmark = async () => {
     if (!auth.user) {
@@ -17,7 +40,6 @@ export default function Toolbar() {
       return
     }
     if (!app.current) return
-    const kind = app.mode
     try {
       if (saved) {
         const d = await apiGet<{ bookmarks: Bookmark[] }>('/api/me/bookmarks')
@@ -79,8 +101,11 @@ export default function Toolbar() {
         <span className="ic">{app.showNum ? '◉' : '○'}</span> ترقيم
       </button>
       <span className="tb-sep" />
-      <button className="tb-btn" disabled={!canUse} onClick={() => void toggleBookmark()} style={saved ? { color: 'var(--accent)' } : undefined}>
+      <button className="tb-btn" disabled={!canUse} onClick={() => void toggleBookmark()} title="أضف/أزل من المفضلة" style={saved ? { color: 'var(--accent)' } : undefined}>
         <span className="ic">{saved ? '★' : '☆'}</span> مفضلة
+      </button>
+      <button className="tb-btn" disabled={!canUse} onClick={() => app.setModal({ type: 'library', tab: 'notes' })} title="أضف ملاحظة على العنصر الحالي">
+        <span className="ic">✎</span> ملاحظة
       </button>
       <button className="tb-btn" onClick={() => app.setModal({ type: 'library' })}>
         <span className="ic">▦</span> مكتبتي
