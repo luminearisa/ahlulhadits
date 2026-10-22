@@ -1,0 +1,59 @@
+# ==========================================================================
+#  Data besar / binary — TIDAK ikut git (bukan source)
+# ==========================================================================
+# Corpus hasil dekode (5.7 GB). Disediakan terpisah / dibangun via tools/.
+/web/data/
+
+# Data & program asli Windows (binary besar)
+/_appdata/
+/جامع خادم الحرمين الشريفين/
+
+# Binary hasil kompilasi
+/tools/tokdec
+
+# ==========================================================================
+#  Konfigurasi berisi rahasia
+# ==========================================================================
+/opencode.json
+
+# ==========================================================================
+#  Laravel (syntaf/api)
+# ==========================================================================
+/syntaf/api/vendor/
+/syntaf/api/node_modules/
+/syntaf/api/.env
+/syntaf/api/.env.backup
+/syntaf/api/.env.production
+/syntaf/api/auth.json
+/syntaf/api/public/build/
+/syntaf/api/public/hot
+/syntaf/api/public/storage
+/syntaf/api/storage/*.key
+/syntaf/api/storage/pail
+/syntaf/api/bootstrap/cache/*.php
+/syntaf/api/database/*.sqlite
+/syntaf/api/database/*.sqlite-journal
+/syntaf/api/database/*.sqlite-shm
+/syntaf/api/database/*.sqlite-wal
+/syntaf/api/storage/logs/*.log
+/syntaf/api/storage/framework/cache/data/
+/syntaf/api/storage/framework/sessions/
+/syntaf/api/storage/framework/views/
+/syntaf/api/.phpunit.result.cache
+/syntaf/api/.phpunit.cache/
+/syntaf/api/_ide_helper.php
+
+# ==========================================================================
+#  Frontend (syntaf/app)
+# ==========================================================================
+/syntaf/app/node_modules/
+/syntaf/app/dist/
+/syntaf/app/dist-ssr/
+/syntaf/app/*.local
+
+# ==========================================================================
+#  Umum
+# ==========================================================================
+*.log
+.DS_Store
+Thumbs.db

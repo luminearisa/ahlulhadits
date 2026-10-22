@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>جامع السنة النبوية</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ===== title bar ===== -->
+  <div class="titlebar">
+    <div class="tb-right">
+      <span class="app-ico"><img src="assets/Hadith.ico" alt=""></span>
+      <span id="winTitle">جامع خادم الحرمين الشريفين - جامع السنة النبوية</span>
+    </div>
+    <div class="tb-left">
+      <button class="wbtn" title="تصغير">—</button>
+      <button class="wbtn" title="تكبير">▢</button>
+      <button class="wbtn close" title="إغلاق">✕</button>
+    </div>
+  </div>
+
+  <!-- ===== menu bar ===== -->
+  <div class="menubar">
+    <nav>
+      <button data-menu="file">ملف</button>
+      <button data-menu="edit">تحرير</button>
+      <button data-menu="view">عرض</button>
+      <button data-menu="search">بحث</button>
+      <button data-menu="tools">خدمات</button>
+      <button data-menu="help">مساعدة</button>
+    </nav>
+    <div id="menuPop" class="menu-pop hidden"></div>
+    <div class="mb-left">
+      <img src="assets/icons/Iqon_Hide-Appear-Tree.jpg" class="mini" title="إظهار/إخفاء الشجرة" id="toggleTree">
+    </div>
+  </div>
+
+  <!-- ===== toolbar ===== -->
+  <div class="toolbar">
+    <div class="tb-group">
+      <img src="assets/icons/Iqon_Prev.jpg" class="ico" title="السابق" id="prevBtn">
+      <img src="assets/icons/Iqon_Next.jpg" class="ico" title="التالي" id="nextBtn">
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <img src="assets/icons/Iqon_Display-Had.jpg" class="ico" title="عرض الحديث" id="btnHadith">
+      <img src="assets/icons/Iqon_Dispaly-Pag.jpg" class="ico" title="عرض الصفحة" id="btnPage">
+      <img src="assets/icons/Iqon_Display-Takhrij-Group.jpg" class="ico" title="عرض التخريج" id="btnTakhrij">
+      <img src="assets/icons/Iqon_Isnad_Sanad.jpg" class="ico" title="عرض السند" id="btnIsnad">
+      <img src="assets/icons/Iqon_Matn-Mojama.jpg" class="ico" title="المتون المجمّعة" id="btnMatn">
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <img src="assets/icons/Iqon_Appear-Hide_PartPage.jpg" class="ico" title="إظهار/إخفاء الجزء والصفحة" id="togglePageInfo">
+      <img src="assets/icons/Iqon_Appear-Hide_Diac.jpg" class="ico" title="إظهار/إخفاء التشكيل" id="toggleDiac">
+      <img src="assets/icons/Iqon_Had-Num.jpg" class="ico" title="ترقيم الأحاديث" id="toggleNum">
+      <img src="assets/icons/Iqon_Appear-Hide_Comment.jpg" class="ico" title="إظهار/إخفاء التعليقات" id="toggleComments">
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <img src="assets/icons/Iqon_Print_Active.jpg" class="ico" title="طباعة" id="printBtn">
+      <img src="assets/icons/Iqon_Copy_Active.jpg" class="ico" title="نسخ" id="copyBtn">
+      <img src="assets/icons/Iqon_Scope.jpg" class="ico" title="النطاق" id="btnScope">
+      <img src="assets/icons/Iqon_RowahSearch.jpg" class="ico" title="بحث في الرواة" id="btnRawySearch">
+      <img src="assets/icons/Iqon_Edittion-info.jpg" class="ico" title="معلومات الطبعة" id="btnEdition">
+    </div>
+    <div class="tb-spacer"></div>
+    <div class="tb-search">
+      <input id="quickSearch" placeholder="بحث في النصوص…">
+      <button id="quickSearchBtn" title="بحث">بحث</button>
+    </div>
+    <div class="tb-page" id="pageIndicator">—</div>
+  </div>
+
+  <!-- ===== body ===== -->
+  <div class="body">
+
+    <aside class="treepane" id="treepane">
+      <div class="tree-tabs">
+        <button class="ttab active" id="tabHadith">الكتب</button>
+        <button class="ttab" id="tabService">الخدمات</button>
+      </div>
+      <div class="tree-head">
+        <span>جامع السنة النبوية</span>
+        <img src="assets/icons/Button_Close-tree.jpg" class="mini" title="إغلاق" id="closeTree">
+      </div>
+      <div class="tree-filter">
+        <input id="treeFilter" placeholder="بحث في الشجرة…">
+        <img src="assets/icons/Change-sort_Button.jpg" class="mini" title="تغيير الترتيب">
+      </div>
+      <div class="tree" id="tree"></div>
+    </aside>
+
+    <main class="pagewrap">
+      <div class="paper">
+        <h2 class="hadith-head" id="head">جامع السنة النبوية</h2>
+        <div class="paper-inner">
+          <div class="page-body doc" id="pageBody">
+            <p class="placeholder">اختر كتابًا من شجرة الكتب على اليمين…</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- services attached to the displayed hadith -->
+      <section class="service-dock hidden" id="serviceDock">
+        <div class="sd-bar">
+          <span class="sd-title">خدمات الحديث</span>
+          <div class="sd-tabs" id="serviceTabs"></div>
+          <button class="sd-btn" id="serviceMin" title="تصغير/تكبير">▾</button>
+          <button class="sd-btn x" id="serviceClose" title="إغلاق">✕</button>
+        </div>
+        <div class="sd-content" id="serviceContent"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== status bar ===== -->
+  <div class="statusbar">
+    <span class="sb-cell" id="statusText">جاهز</span>
+    <span class="sb-cell grow" id="statusInfo"></span>
+    <span class="sb-cell sb-select">الترتيب ▾</span>
+    <span class="sb-cell sb-select">الجزء / الصفحة ▾</span>
+  </div>
+</div>
+
+<!-- about overlay -->
+<div class="overlay hidden" id="aboutOverlay">
+  <div class="dialog about-dlg">
+    <div class="dlg-title">حول البرنامج <button class="x" id="closeAbout">✕</button></div>
+    <div class="about-body">
+      <img src="assets/Background.jpg" alt="">
+      <div class="about-txt">
+        <b>جامع خادم الحرمين الشريفين</b><br>
+        جامع السنة النبوية<br>
+        <span id="aboutStats"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- search overlay -->
+<div class="overlay hidden" id="searchOverlay">
+  <div class="dialog">
+    <div class="dlg-title">بحث في النصوص <button class="x" id="closeSearch">✕</button></div>
+    <div class="dlg-body">
+      <div class="dlg-searchrow">
+        <input id="searchInput" placeholder="اكتب كلمة أو أكثر للبحث في المتون والأسانيد…">
+        <button id="doSearch">بحث</button>
+      </div>
+      <div id="searchResults" class="results"></div>
+    </div>
+  </div>
+</div>
+
+<!-- generic information / service dialog -->
+<div class="overlay hidden" id="infoOverlay">
+  <div class="dialog info-dlg">
+    <div class="dlg-title"><span id="infoTitle">معلومات</span> <button class="x" id="closeInfo">✕</button></div>
+    <div class="dlg-body info-body" id="infoBody"></div>
+  </div>
+</div>
+
+<!-- page view -->
+<div class="overlay hidden" id="pageOverlay">
+  <div class="dialog page-dlg">
+    <div class="dlg-title"><span id="pageTitle">عرض الصفحة</span> <button class="x" id="closePage">✕</button></div>
+    <div class="dlg-body info-body" id="pageBodyDlg"></div>
+  </div>
+</div>
+
+<!-- rawy search -->
+<div class="overlay hidden" id="rawyOverlay">
+  <div class="dialog">
+    <div class="dlg-title">بحث في الرواة <button class="x" id="closeRawy">✕</button></div>
+    <div class="dlg-body">
+      <div class="dlg-searchrow">
+        <input id="rawyInput" placeholder="اكتب اسم الراوي أو كنيته…">
+        <button id="doRawySearch">بحث</button>
+      </div>
+      <div id="rawyResults" class="results"></div>
+    </div>
+  </div>
+</div>
+
+<!-- book comparison / scope -->
+<div class="overlay hidden" id="compareOverlay">
+  <div class="dialog compare-dlg">
+    <div class="dlg-title">مقارنة الكتب والنطاق <button class="x" id="closeCompare">✕</button></div>
+    <div class="dlg-body" id="compareBody"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

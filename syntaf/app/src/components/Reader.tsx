@@ -1,0 +1,70 @@
+import { useEffect, useRef } from 'react'
+import { useApp } from '../store'
+import { useLinks } from '../links'
+
+export default function Reader() {
+  const app = useApp()
+  const links = useLinks()
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [app.current?.id, app.current?.isChapter])
+
+  const cur = app.current
+  const next = cur?.next as { id: number } | null | undefined
+  const prev = cur?.prev as { id: number } | null | undefined
+
+  return (
+    <div className="hw-main">
+      <div className="reader-head">
+        <button className="tb-btn" disabled={!prev} onClick={() => prev && void app.go(prev.id, app.mode)}>
+          ‹ السابق
+        </button>
+        <h1>{app.head}</h1>
+        <span className="pill">{app.pageIndicator}</span>
+        <button className="tb-btn" disabled={!next} onClick={() => next && void app.go(next.id, app.mode)}>
+          التالي ›
+        </button>
+      </div>
+
+      {app.loading && <div className="loadbar" role="progressbar" aria-label="جارٍ التحميل" />}
+
+      <div className="reader-scroll" ref={scrollRef} onClick={links}>
+        {app.loading && (
+          <div className="loadchip">
+            <span className="spinner" />
+            <span>جارٍ التحميل…</span>
+          </div>
+        )}
+        {!cur ? (
+          <div className="empty-state">
+            {app.loading ? (
+              <span className="spinner big" />
+            ) : (
+              <>
+                <div className="logo">جامع السنة النبوية</div>
+                <div>اختر كتابًا من الشجرة ثم اختر بابًا أو حديثًا للقراءة.</div>
+                <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+                  ٣٣٩٬٦٠٧ حديث · ٦٠٠٬٥٧٥ نص خدمة · ٢٧٦٬٣٥٥ ورقة
+                </div>
+              </>
+            )}
+          </div>
+        ) : (
+          <article className="paper">
+            <div className={`doc${app.showComments ? '' : ' no-comments'}`}>
+              <div dangerouslySetInnerHTML={{ __html: app.pageHtml || '<p class="placeholder">لا يوجد نص لهذا الموضع.</p>' }} />
+              {app.chapterCount > 0 && (
+                <div
+                  className="chapter-items"
+                  dangerouslySetInnerHTML={{ __html: app.chapterHtml }}
+                />
+              )}
+            </div>
+          </article>
+        )}
+      </div>
+    </div>
+  )
+}
