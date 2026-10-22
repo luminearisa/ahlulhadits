@@ -5,7 +5,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'mobile/**'
+      - 'mobile/src/**'
+      - 'mobile/App.tsx'
+      - 'mobile/index.ts'
+      - 'mobile/app.json'
+      - 'mobile/package.json'
+      - 'mobile/package-lock.json'
+      - 'mobile/assets/**'
       - '.github/workflows/android-apk.yml'
 
 permissions:

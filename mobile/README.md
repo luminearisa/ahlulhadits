@@ -38,7 +38,16 @@ mobile/
 
 ## البناء
 
-يتطلب الخروج إلى APK بيئة x86_64 (Android `aapt2` غير متوفر لـ ARM). ابنِ محليًا:
+يُنتج الـ APK تلقائيًا عبر GitHub Actions (`.github/workflows/android-apk.yml`)
+عند أي تعديل على ملفات `mobile/`. الناتج يُرفع كـ artifact ويُصدر في
+**Release** بالوسم `apk-latest`:
+
+- رابط التحميل: `https://github.com/luminearisa/ahlulhadits/releases/download/apk-latest/app-release.apk`
+
+الـ APK لنواتين `arm64-v8a` و`armeabi-v7a` فقط (بدون x86 للمحاكيات) لتصغير الحجم
+(≈35 ميجابايت). للتثبيت على أندرويد: افتح الملف ثم اسمح بـ«تثبيت من مصادر غير معروفة».
+
+ابنِ محليًا (يتطلب بيئة **x86_64** — `aapt2` غير متوفر لـ ARM):
 
 ```bash
 cd mobile
@@ -46,9 +55,6 @@ npx expo prebuild -p android
 cd android && ./gradlew :app:assembleRelease
 # الناتج: android/app/build/outputs/apk/release/app-release.apk
 ```
-
-أو عبر GitHub Actions: سير العمل `.github/workflows/android-apk.yml` يبني الـ APK ويرفعه
-كـ artifact + ويصدره في Release باسم `apk-latest` عند أي تعديل على `mobile/`.
 
 ## التطوير
 
