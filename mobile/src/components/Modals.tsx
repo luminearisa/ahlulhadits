@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { apiDelete, apiGet, apiPost, apiPut } from '../api'
+import { apiDelete, apiGet, apiPost } from '../api'
 import { useApp } from '../store'
 import { useAuth } from '../auth'
 import { MarkupText, plainText } from '../render'
@@ -434,7 +434,13 @@ function LibraryModal({ onClose, initial }: { onClose: () => void; initial?: 'bo
                   onEndEditing={async (e) => {
                     const v = e.nativeEvent.text
                     if (v !== n.body) {
-                      await apiPut('/api/me/notes', { id: n.id, item_id: n.item_id, body: v, title: n.title })
+                      await apiPost('/api/me/notes', {
+                        id: n.id,
+                        kind: n.kind,
+                        item_id: n.item_id,
+                        body: v,
+                        title: n.title,
+                      })
                       void load()
                     }
                   }}
