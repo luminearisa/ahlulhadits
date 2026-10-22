@@ -248,6 +248,11 @@ body {
 .tnode.leaf .tw { visibility: hidden; }
 .tnode .t { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tnode .c { font-size: 10px; color: var(--ink-soft); background: rgba(255,255,255,.7); border-radius: 6px; padding: 0 5px; }
+
+/* Bookmarked ★ marker (tree rows + chapter list items) ----------------- */
+.bmk { color: #e6a100; font-size: 12px; line-height: 1; }
+.tnode .bmk { margin-inline-start: 6px; }
+.hitem > .bmk { margin-inline-end: 6px; vertical-align: middle; }
 .tnode.lvl2 { margin-inline-start: 12px; }
 .tnode.lvl3 { margin-inline-start: 24px; }
 

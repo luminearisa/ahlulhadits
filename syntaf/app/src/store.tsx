@@ -4,7 +4,7 @@ import { apiGet, apiPost, apiPut, qs } from './api'
 import { plainText, renderMarkup, stripDiacritics } from './render'
 import { useAuth } from './auth'
 import type {
-  BookRow, Chapter, HadithServices, Item, Mode, Rawy, ServiceRowLite, TreeRow,
+  Bookmark, BookRow, Chapter, HadithServices, Item, Mode, Rawy, ServiceRowLite, TreeRow,
 } from './types'
 
 /** True when a `/hadith/:id/services` payload actually carries service rows.
@@ -90,6 +90,10 @@ interface AppCtx {
   openStats: () => Promise<void>
   openDefinitions: () => Promise<void>
   info: (title: string, html: string) => void
+  /** Set of bookmarked items keyed `${kind}:${item_id}`. */
+  bookmarks: Record<string, boolean>
+  isBookmarked: (kind: Mode, id: number) => boolean
+  loadBookmarks: () => Promise<void>
 }
 
 const Ctx = createContext<AppCtx | null>(null)
@@ -120,6 +124,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [dockOpen, setDockOpen] = useState(false)
   const [modal, setModal] = useState<Modal>({ type: 'none' })
   const [toast, setToast] = useState('')
+  const [bookmarks, setBookmarks] = useState<Record<string, boolean>>({})
+
+  // Load the user's bookmark set (used by the toolbar star and the ★ markers
+  // in the chapter list / tree).
+  const loadBookmarks = useCallback(async () => {
+    if (!user) {
+      setBookmarks({})
+      return
+    }
+    try {
+      const d = await apiGet<{ bookmarks: Bookmark[] }>('/api/me/bookmarks')
+      const m: Record<string, boolean> = {}
+      for (const b of d.bookmarks || []) m[`${b.kind}:${b.item_id}`] = true
+      setBookmarks(m)
+    } catch {
+      /* ignore */
+    }
+  }, [user])
+
+  const isBookmarked = useCallback(
+    (kind: Mode, id: number) => !!bookmarks[`${kind}:${id}`],
+    [bookmarks],
+  )
+
+  useEffect(() => {
+    void loadBookmarks()
+  }, [loadBookmarks])
 
   const books = mode === 'service' ? cache.service : cache.hadith
   const booksRef = useRef<BookRow[] | null>(null)
@@ -590,6 +621,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     switchMode, showItem, showChapter, go, setServiceTab, setDockOpen, loadServices, renderContent,
     bookTitleOf, openRawyById, openRawyLink, openGharib, openAyah, openAlam, openSubject,
     openPageView, openEdition, openStats, openDefinitions, info,
+    bookmarks, isBookmarked, loadBookmarks,
   }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

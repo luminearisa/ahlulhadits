@@ -18,6 +18,7 @@ function SubNode({ row, bookId, mode, level }: { row: TreeRow; bookId: number; m
   const [kids, setKids] = useState<TreeRow[] | null>(null)
   const [loading, setLoading] = useState(false)
   const active = app.current?.id === row.id && !app.current?.isChapter
+  const marked = app.isBookmarked(mode, row.id)
 
   const expand = async () => {
     setOpen(true)
@@ -59,6 +60,11 @@ function SubNode({ row, bookId, mode, level }: { row: TreeRow; bookId: number; m
         <span className="t" title={label(row)}>
           {label(row)}
         </span>
+        {marked ? (
+          <span className="bmk" title="في المفضلة">
+            ★
+          </span>
+        ) : null}
         {row.number ? <span className="c">{row.number}</span> : null}
       </div>
       {open &&

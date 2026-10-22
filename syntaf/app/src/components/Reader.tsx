@@ -11,6 +11,26 @@ export default function Reader() {
     if (scrollRef.current) scrollRef.current.scrollTop = 0
   }, [app.current?.id, app.current?.isChapter])
 
+  // Add/remove the ★ marker on chapter-list items that are bookmarked.
+  useEffect(() => {
+    const root = scrollRef.current
+    if (!root) return
+    root.querySelectorAll<HTMLElement>('.hitem[data-chapter-item]').forEach((el) => {
+      const id = Number(el.dataset.chapterItem)
+      const on = app.isBookmarked(app.mode, id)
+      let mk = el.querySelector<HTMLElement>(':scope > .bmk')
+      if (on && !mk) {
+        mk = document.createElement('span')
+        mk.className = 'bmk'
+        mk.textContent = '★'
+        mk.title = 'في المفضلة'
+        el.insertBefore(mk, el.firstChild)
+      } else if (!on && mk) {
+        mk.remove()
+      }
+    })
+  }, [app.chapterHtml, app.bookmarks, app.mode, app.isBookmarked])
+
   const cur = app.current
   const next = cur?.next as { id: number } | null | undefined
   const prev = cur?.prev as { id: number } | null | undefined

@@ -407,6 +407,7 @@ function LibraryModal({ onClose, initial }: { onClose: () => void; initial?: 'bo
                   onClick={async (e) => {
                     e.stopPropagation()
                     await apiDelete(`/api/me/bookmarks/${b.id}`)
+                    void app.loadBookmarks()
                     void load()
                   }}
                 >

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useApp } from '../store'
 import { useAuth } from '../auth'
 import { apiDelete, apiGet, apiPost } from '../api'
@@ -7,45 +7,26 @@ import type { Bookmark } from '../types'
 export default function Toolbar() {
   const app = useApp()
   const auth = useAuth()
-  const [saved, setSaved] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   const canUse = !!app.current
   const kind = app.mode
-  const curId = app.current?.id
-
-  // Keep the star in sync with what is actually stored for the current item.
-  // (Before it was local-only: an already-saved hadith showed as ☆ and the
-  // first click re-added it instead of removing.)
-  useEffect(() => {
-    let alive = true
-    if (!auth.user || !curId) {
-      setSaved(false)
-      return
-    }
-    apiGet<{ bookmarks: Bookmark[] }>('/api/me/bookmarks')
-      .then((d) => {
-        if (alive) setSaved(d.bookmarks.some((b) => b.item_id === curId && b.kind === kind))
-      })
-      .catch(() => {
-        if (alive) setSaved(false)
-      })
-    return () => {
-      alive = false
-    }
-  }, [auth.user, curId, kind])
+  // Star state comes from the shared bookmark set, so it stays correct after
+  // navigation/reload (previously it was local-only).
+  const saved = !!app.current && app.isBookmarked(kind, app.current.id)
 
   const toggleBookmark = async () => {
     if (!auth.user) {
       app.setModal({ type: 'auth' })
       return
     }
-    if (!app.current) return
+    if (!app.current || busy) return
+    setBusy(true)
     try {
       if (saved) {
         const d = await apiGet<{ bookmarks: Bookmark[] }>('/api/me/bookmarks')
         const found = d.bookmarks.find((b) => b.item_id === app.current!.id && b.kind === kind)
         if (found) await apiDelete(`/api/me/bookmarks/${found.id}`)
-        setSaved(false)
         app.setToast('أُزيل من المفضلة')
       } else {
         await apiPost('/api/me/bookmarks', {
@@ -54,11 +35,13 @@ export default function Toolbar() {
           book_id: (app.current as { book?: number }).book ?? null,
           title: app.head,
         })
-        setSaved(true)
         app.setToast('أُضيف إلى المفضلة')
       }
+      await app.loadBookmarks()
     } catch {
       app.setToast('تعذّر حفظ المفضلة')
+    } finally {
+      setBusy(false)
     }
   }
 
