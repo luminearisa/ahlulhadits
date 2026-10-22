@@ -51,6 +51,11 @@ jobs:
       - name: Expo prebuild (generate android project)
         run: npx expo prebuild --platform android --no-install
 
+      - name: Trim CPU architectures (drop x86 emulators)
+        run: |
+          sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=arm64-v8a,armeabi-v7a/' android/gradle.properties
+          grep reactNativeArchitectures android/gradle.properties
+
       - name: Ensure NDK and CMake
         run: |
           set +e
