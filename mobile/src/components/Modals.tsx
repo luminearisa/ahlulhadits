@@ -5,7 +5,7 @@ import { apiDelete, apiGet, apiPost } from '../api'
 import { useApp } from '../store'
 import { useAuth } from '../auth'
 import { MarkupText, plainText } from '../render'
-import type { Bookmark, HistoryRow, Mode, Note, Rawy, RawyRow, SearchRow } from '../types'
+import type { Bookmark, HistoryRow, Mode, Note, Rawy, RawyRow, SearchRow, ShamelaSearchRow } from '../types'
 import { colors, font, radius } from '../theme'
 import { Btn, Empty, ModalCard, ModalHead, Press } from '../ui'
 
@@ -49,6 +49,8 @@ export default function Modals() {
       return <StatsModal onClose={close} />
     case 'definitions':
       return <DefinitionsModal onClose={close} />
+    case 'shamela-search':
+      return <ShamelaSearchModal onClose={close} />
     default:
       return null
   }
@@ -135,6 +137,74 @@ function SearchModal({ onClose }: { onClose: () => void }) {
               onPress={() => {
                 onClose()
                 app.go(r.id, (r.kind === 'service' ? 'service' : 'hadith') as Mode)
+              }}
+            >
+              <Text style={styles.navMeta}>{meta}</Text>
+              <Text style={styles.snippet} numberOfLines={3}>
+                {snip}
+              </Text>
+            </Press>
+          )
+        })}
+      </ScrollView>
+    </ModalCard>
+  )
+}
+
+/* ---------------- shamela search ---------------- */
+
+function ShamelaSearchModal({ onClose }: { onClose: () => void }) {
+  const app = useApp()
+  const [term, setTerm] = useState('')
+  const [results, setResults] = useState<ShamelaSearchRow[] | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const run = async (q: string) => {
+    const t = q.trim()
+    if (t.length < 2) return
+    setBusy(true)
+    try {
+      const res = await apiGet<{ results: ShamelaSearchRow[] }>(
+        `/api/shamela/search?q=${encodeURIComponent(t)}&limit=50`,
+      )
+      setResults(res.results || [])
+    } catch {
+      setResults([])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ModalCard onClose={onClose}>
+      <ModalHead title="بحث في المكتبة الشاملة" onClose={onClose} />
+      <View style={styles.searchBox}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="اكتب كلمة أو عبارة…"
+          placeholderTextColor={colors.inkFaint}
+          value={term}
+          onChangeText={setTerm}
+          onSubmitEditing={() => void run(term)}
+          returnKeyType="search"
+          textAlign="right"
+        />
+        <Btn title="بحث" onPress={() => void run(term)} />
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 12, paddingTop: 0 }}>
+        {busy ? <Text style={styles.busyText}>جارٍ البحث…</Text> : null}
+        {results && !results.length && !busy ? <Empty text="لا توجد نتائج" /> : null}
+        {(results || []).map((r) => {
+          const snip = plainText((r.snip || '').replace(/\[\[\[|\]\]\]/g, ''))
+          const meta = [r.bookName, r.page ? 'صفحة ' + r.page : ''].filter(Boolean).join(' · ')
+          return (
+            <Press
+              key={String(r.id)}
+              style={styles.navRow}
+              onPress={() => {
+                onClose()
+                app.setSource('shamela')
+                void app.openShamelaPage(String(r.id))
               }}
             >
               <Text style={styles.navMeta}>{meta}</Text>

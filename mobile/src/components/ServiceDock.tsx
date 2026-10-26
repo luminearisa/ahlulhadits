@@ -24,7 +24,7 @@ export default function ServiceDock() {
     [d, app, filter],
   )
 
-  if (!d || app.mode !== 'hadith') return null
+  if (!d || app.mode !== 'hadith' || app.source !== 'hadith') return null
 
   const active = cats.find((c) => c.key === app.serviceTab) || cats[0]
 

@@ -21,6 +21,10 @@ import type {
   Mode,
   PageView,
   Rawy,
+  ShamelaBookInfo,
+  ShamelaPage,
+  ShamelaPageRow,
+  Source,
   TreeRow,
 } from './types'
 
@@ -85,6 +89,7 @@ export type Modal =
   | { type: 'edition'; data: BookDef }
   | { type: 'stats'; data: Record<string, number> }
   | { type: 'definitions'; data: DefRow[] }
+  | { type: 'shamela-search' }
 
 function hasServiceData(d: HadithServices | null | undefined): boolean {
   if (!d) return false
@@ -105,6 +110,7 @@ function hasServiceData(d: HadithServices | null | undefined): boolean {
 
 export interface AppCtx {
   mode: Mode
+  source: Source
   books: BookRow[]
   book: BookRow | null
   current: (Item & { kind: Mode; isChapter?: boolean }) | Chapter | null
@@ -137,6 +143,11 @@ export interface AppCtx {
   switchMode: (m: Mode) => Promise<void>
   go: (id: number, mode?: Mode) => void
   back: () => void
+  setSource: (s: Source) => void
+  shamelaBook: ShamelaBookInfo | null
+  shamelaPage: ShamelaPage | null
+  openShamelaBook: (id: number) => Promise<void>
+  openShamelaPage: (id: string, push?: boolean) => Promise<void>
   setServiceTab: (k: string) => void
   setDockOpen: (v: boolean) => void
   bookTitleOf: (id: number) => string
@@ -163,6 +174,10 @@ const SETTINGS_KEY = 'settings'
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
   const [mode, setMode] = useState<Mode>('hadith')
+  const [source, setSourceState] = useState<Source>('hadith')
+  const [shamelaBook, setShamelaBook] = useState<ShamelaBookInfo | null>(null)
+  const [shamelaPage, setShamelaPage] = useState<ShamelaPage | null>(null)
+  const [shamelaCanBack, setShamelaCanBack] = useState(false)
   const [cache, setCache] = useState<{ hadith: BookRow[] | null; service: BookRow[] | null }>({
     hadith: null,
     service: null,
@@ -250,6 +265,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const navKey = useRef('')
   const navToken = useRef(0)
   const stackRef = useRef<{ id: number; mode: Mode }[]>([])
+  const shamelaStack = useRef<string[]>([])
 
   useEffect(() => {
     if (!toast) return
@@ -455,13 +471,95 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [mode, route],
   )
 
+  const openShamelaPage = useCallback(
+    async (id: string, push = true) => {
+      setLoading(true)
+      setStatus('جارٍ التحميل…')
+      try {
+        const p = await apiGet<ShamelaPage>(`/api/shamela/page/${encodeURIComponent(id)}`)
+        if (!p || (p as unknown as { error?: string }).error) {
+          setStatus('تعذّر العثور على الصفحة')
+          return
+        }
+        setShamelaPage(p)
+        setSourceState('shamela')
+        setShamelaBook((b) => (b && Number(b.id) === Number(p.book) ? b : null))
+        setPageIndicator(p.part || p.page ? `${p.part || '—'} / ${p.page || '—'}` : '—')
+        if (push) {
+          shamelaStack.current.push(String(p.id ?? id))
+          setShamelaCanBack(shamelaStack.current.length > 1)
+        }
+        setHead(p.bookName || 'المكتبة الشاملة')
+        setStatus('المكتبة الشاملة')
+      } catch {
+        setStatus('تعذّر التحميل')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [],
+  )
+
+  const openShamelaBook = useCallback(
+    async (id: number) => {
+      setLoading(true)
+      setStatus('جارٍ التحميل…')
+      try {
+        const info = await apiGet<ShamelaBookInfo>(`/api/shamela/book/${id}`)
+        if (!info || (info as unknown as { error?: string }).error) {
+          setStatus('تعذّر العثور على الكتاب')
+          return
+        }
+        setShamelaBook(info)
+        setSourceState('shamela')
+        setHead(info.title || 'المكتبة الشاملة')
+        setStatus('المكتبة الشاملة')
+        shamelaStack.current = []
+        setShamelaCanBack(false)
+        setShamelaPage(null)
+        const d = await apiGet<{ pages: ShamelaPageRow[] }>(
+          `/api/shamela/book/${id}/pages${qs({ limit: 1, offset: 0 })}`,
+        )
+        const first = (d.pages || [])[0]
+        if (first) await openShamelaPage(String(first.id), true)
+      } catch {
+        setStatus('تعذّر التحميل')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [openShamelaPage],
+  )
+
+  const setSource = useCallback(
+    (s: Source) => {
+      setSourceState(s)
+      if (s === 'shamela') {
+        setHead(shamelaBook ? shamelaBook.title : 'المكتبة الشاملة')
+        if (!shamelaPage) setStatus('المكتبة الشاملة')
+      } else {
+        if (!current) setHead('جامع السنة النبوية')
+        setStatus('جاهز')
+      }
+    },
+    [shamelaBook, shamelaPage, current],
+  )
+
   const back = useCallback(() => {
+    if (source === 'shamela') {
+      if (shamelaStack.current.length <= 1) return
+      shamelaStack.current.pop()
+      setShamelaCanBack(shamelaStack.current.length > 1)
+      const prevId = shamelaStack.current[shamelaStack.current.length - 1]
+      if (prevId) void openShamelaPage(prevId, false)
+      return
+    }
     if (stackRef.current.length <= 1) return
     stackRef.current.pop()
     const t = stackRef.current[stackRef.current.length - 1]
     setCanGoBack(stackRef.current.length > 1)
     void route(t.id, t.mode, true)
-  }, [route])
+  }, [source, openShamelaPage, route])
 
   const setServiceTab = useCallback((k: string) => {
     setServiceTabState(k)
@@ -624,6 +722,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value: AppCtx = {
     mode,
+    source,
     books: books || [],
     book,
     current,
@@ -644,7 +743,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     dockOpen,
     modal,
     toast,
-    canGoBack,
+    canGoBack: source === 'shamela' ? shamelaCanBack : canGoBack,
     mctx,
     setModal,
     setToast,
@@ -656,6 +755,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     switchMode,
     go,
     back,
+    setSource,
+    shamelaBook,
+    shamelaPage,
+    openShamelaBook,
+    openShamelaPage,
     setServiceTab,
     setDockOpen,
     bookTitleOf,

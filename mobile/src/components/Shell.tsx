@@ -13,6 +13,7 @@ import Drawer from './Drawer'
 import Reader from './Reader'
 import ServiceDock from './ServiceDock'
 import Modals from './Modals'
+import { ShamelaReader } from './Shamela'
 
 type App = ReturnType<typeof useApp>
 
@@ -35,12 +36,14 @@ export default function Shell() {
     Animated.timing(anim, { toValue: 0, duration: 180, useNativeDriver: true }).start(() => setDrawerOpen(false))
   }
   const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [drawerW, 0] })
+  const openSearch = () =>
+    app.setModal({ type: app.source === 'shamela' ? 'shamela-search' : 'search' })
 
   return (
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
         <IconBtn name="menu" onPress={openDrawer} />
-        <Press style={styles.brand} onPress={() => app.setModal({ type: 'search' })}>
+        <Press style={styles.brand} onPress={openSearch}>
           <Text style={styles.brandTitle} numberOfLines={1}>
             {APP_NAME}
           </Text>
@@ -48,19 +51,29 @@ export default function Shell() {
             {app.head || APP_SUBTITLE}
           </Text>
         </Press>
-        <IconBtn name="search" onPress={() => app.setModal({ type: 'search' })} />
+        <IconBtn name="search" onPress={openSearch} />
         <StarButton />
       </View>
 
       <View style={styles.body}>
-        <Reader />
+        {app.source === 'shamela' ? <ShamelaReader /> : <Reader />}
         <ServiceDock />
       </View>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 6 }]}>
         <IconBtn name="arrow-forward" label="رجوع" onPress={app.back} disabled={!app.canGoBack} />
-        <IconBtn name="star-outline" label="مفضلة" onPress={() => void toggleBookmark(app)} />
-        <IconBtn name="create-outline" label="ملاحظة" onPress={() => app.setModal({ type: 'library', tab: 'notes' })} />
+        <IconBtn
+          name="star-outline"
+          label="مفضلة"
+          disabled={app.source === 'shamela'}
+          onPress={() => void toggleBookmark(app)}
+        />
+        <IconBtn
+          name="create-outline"
+          label="ملاحظة"
+          disabled={app.source === 'shamela'}
+          onPress={() => app.setModal({ type: 'library', tab: 'notes' })}
+        />
         <IconBtn name="albums-outline" label="مكتبتي" onPress={() => app.setModal({ type: 'library' })} />
         <IconBtn name="ellipsis-horizontal" label="المزيد" onPress={() => setMoreOpen(true)} />
       </View>
@@ -157,6 +170,14 @@ function MoreSheet({
 }) {
   const items: [string, keyof typeof Ionicons.glyphMap, () => void][] = [
     ['بحث في النصوص', 'search-outline', () => app.setModal({ type: 'search' })],
+    [
+      'بحث في المكتبة الشاملة',
+      'book-outline',
+      () => {
+        app.setSource('shamela')
+        app.setModal({ type: 'shamela-search' })
+      },
+    ],
     ['بحث في الرواة', 'people-outline', () => app.setModal({ type: 'rawysearch' })],
     ['مقارنة الكتب', 'git-compare-outline', () => app.setModal({ type: 'compare' })],
     ['عرض الصفحة المطبوعة', 'document-outline', () => void app.openPageView()],

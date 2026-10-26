@@ -7,7 +7,7 @@ export interface User {
 
 export interface Bookmark {
   id: number
-  kind: Mode
+  kind: Kind
   item_id: number
   book_id: number | null
   title: string | null
@@ -17,7 +17,7 @@ export interface Bookmark {
 
 export interface Note {
   id: number
-  kind: Mode
+  kind: Kind
   item_id: number
   book_id: number | null
   title: string | null
@@ -27,13 +27,99 @@ export interface Note {
 
 export interface HistoryRow {
   id: number
-  kind: Mode
+  kind: Kind
   item_id: number
   title: string | null
   visited_at: string
 }
 
 export type Mode = 'hadith' | 'service'
+
+/** Which corpus is being read. `sunan` = جامع السنة النبوية (the original
+ *  hadith/service corpora); `shamela` = المكتبة الشاملة. */
+export type Source = 'sunan' | 'shamela'
+
+/** Discriminator stored with bookmarks/notes/history. Kept compatible with
+ *  the existing `hadith` / `service` modes and adds the Shamela corpus. */
+export type Kind = Mode | 'shamela'
+
+/* ---- المكتبة الشاملة (Shamela) ------------------------------------ */
+
+export interface ShamelaStats {
+  books: number
+  authors: number
+  categories: number
+  pages: number
+  titles: number
+}
+
+export interface ShamelaCategory {
+  id: number
+  name: string
+  ord: number
+}
+
+export interface ShamelaBook {
+  id: number
+  title: string
+  category: number
+  categoryName: string
+  author: string
+  authorDeath: string
+  date?: string | null
+  printed?: string | null
+  authors?: string | null
+}
+
+export interface ShamelaBookDetail {
+  id: number
+  title: string
+  categoryName: string
+  author: string
+  authors?: string | null
+  authorList: { id: number; name: string; death: string }[]
+  pageCount: number
+  titleCount: number
+  printed?: string | null
+  date?: string | null
+}
+
+export interface ShamelaTitle {
+  id: string
+  page: number
+  parent: number | string
+  body: string
+}
+
+export interface ShamelaPageLite {
+  id: string
+  page: number
+  body: string
+  foot: string | null
+  part: string
+  number: number
+}
+
+export interface ShamelaPage {
+  id: string
+  book: number
+  page: number
+  body: string
+  foot: string | null
+  part: string
+  number: number
+  bookName: string
+  prev: { id: string; page: number } | null
+  next: { id: string; page: number } | null
+}
+
+export interface ShamelaSearchResult {
+  id: string
+  book: number
+  page: number
+  bookName: string
+  snip: string
+}
 
 export interface BookRow {
   id: number

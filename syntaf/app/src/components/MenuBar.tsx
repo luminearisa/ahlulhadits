@@ -104,6 +104,14 @@ export default function MenuBar() {
         </div>
       ))}
       <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="seg sh-src" title="مصدر البيانات">
+          <button className={app.source === 'sunan' ? 'active' : ''} onClick={() => app.setSource('sunan')}>
+            جامع السنة النبوية
+          </button>
+          <button className={app.source === 'shamela' ? 'active' : ''} onClick={() => app.setSource('shamela')}>
+            المكتبة الشاملة
+          </button>
+        </div>
         {auth.user ? (
           <>
             <span style={{ fontSize: 11.5, color: 'var(--ink-soft)' }}>{auth.user.display_name || auth.user.name}</span>

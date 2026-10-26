@@ -1,5 +1,70 @@
 export type Mode = 'hadith' | 'service'
 
+/** Top-level data source: the hadith corpus or the Shamela library. */
+export type Source = 'hadith' | 'shamela'
+
+export interface ShamelaCategory {
+  id: number
+  name: string
+  ord: number
+}
+
+export interface ShamelaBook {
+  id: number
+  title: string
+  category: number
+  categoryName?: string
+  author?: string
+  authorDeath?: string
+  date?: string
+  printed?: string
+  authors?: number[]
+}
+
+export interface ShamelaBookInfo {
+  id: number
+  title: string
+  categoryName?: string
+  author?: string
+  authors?: number[]
+  authorList?: { id: number; name: string; death?: string }[]
+  pageCount?: number
+  titleCount?: number
+  printed?: string
+  date?: string
+}
+
+export interface ShamelaTitleNode {
+  id: string
+  page: number
+  parent: number
+  body: string
+}
+
+export interface ShamelaPageRow {
+  id: string
+  page: number
+  body: string
+  foot?: string
+  part?: number
+  number?: number
+}
+
+export interface ShamelaPage extends ShamelaPageRow {
+  book: number
+  bookName?: string
+  prev: { id: string; page: number } | null
+  next: { id: string; page: number } | null
+}
+
+export interface ShamelaSearchRow {
+  id: string
+  book: number
+  page: number
+  bookName?: string
+  snip?: string
+}
+
 export interface User {
   id: number
   name: string

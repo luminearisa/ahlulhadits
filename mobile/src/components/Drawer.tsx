@@ -6,6 +6,7 @@ import { useApp } from '../store'
 import type { BookRow, Mode, TreeRow } from '../types'
 import { colors, radius } from '../theme'
 import { Empty, Press, Spinner } from '../ui'
+import { ShamelaBrowse } from './Shamela'
 
 const childrenUrl = (mode: Mode, bookId: number, parent: number) =>
   mode === 'service'
@@ -54,68 +55,95 @@ export default function Drawer() {
   return (
     <View style={styles.wrap}>
       <View style={styles.head}>
-        <View style={styles.seg}>
+        <View style={styles.srcSeg}>
           <Press
-            onPress={() => void app.switchMode('hadith')}
-            style={[styles.segBtn, app.mode === 'hadith' ? styles.segActive : null]}
+            onPress={() => app.setSource('hadith')}
+            style={[styles.segBtn, app.source === 'hadith' ? styles.segActive : null]}
           >
-            <Text style={[styles.segText, app.mode === 'hadith' ? styles.segTextActive : null]}>كتب المتون</Text>
+            <Text style={[styles.segText, app.source === 'hadith' ? styles.segTextActive : null]}>
+              جامع السنة النبوية
+            </Text>
           </Press>
           <Press
-            onPress={() => void app.switchMode('service')}
-            style={[styles.segBtn, app.mode === 'service' ? styles.segActive : null]}
+            onPress={() => app.setSource('shamela')}
+            style={[styles.segBtn, app.source === 'shamela' ? styles.segActive : null]}
           >
-            <Text style={[styles.segText, app.mode === 'service' ? styles.segTextActive : null]}>الكتب الخدمية</Text>
+            <Text style={[styles.segText, app.source === 'shamela' ? styles.segTextActive : null]}>
+              المكتبة الشاملة
+            </Text>
           </Press>
         </View>
-        <View style={styles.search}>
-          <Ionicons name="search" size={15} color={colors.inkFaint} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="تصفية الكتب…"
-            placeholderTextColor={colors.inkFaint}
-            value={filter}
-            onChangeText={setFilter}
-            textAlign="right"
-          />
-        </View>
+
+        {app.source === 'hadith' ? (
+          <>
+            <View style={styles.seg}>
+              <Press
+                onPress={() => void app.switchMode('hadith')}
+                style={[styles.segBtn, app.mode === 'hadith' ? styles.segActive : null]}
+              >
+                <Text style={[styles.segText, app.mode === 'hadith' ? styles.segTextActive : null]}>كتب المتون</Text>
+              </Press>
+              <Press
+                onPress={() => void app.switchMode('service')}
+                style={[styles.segBtn, app.mode === 'service' ? styles.segActive : null]}
+              >
+                <Text style={[styles.segText, app.mode === 'service' ? styles.segTextActive : null]}>الكتب الخدمية</Text>
+              </Press>
+            </View>
+            <View style={styles.search}>
+              <Ionicons name="search" size={15} color={colors.inkFaint} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="تصفية الكتب…"
+                placeholderTextColor={colors.inkFaint}
+                value={filter}
+                onChangeText={setFilter}
+                textAlign="right"
+              />
+            </View>
+          </>
+        ) : null}
       </View>
 
-      <FlatList
-        data={list}
-        keyExtractor={(b) => String(b.id)}
-        contentContainerStyle={{ paddingBottom: 24 }}
-        ListEmptyComponent={<Empty text="لا توجد كتب." />}
-        renderItem={({ item }) => (
-          <View>
-            <Press
-              onPress={() => void openBookNode(item)}
-              style={[styles.bookRow, app.book?.id === item.id ? styles.bookRowActive : null]}
-            >
-              <Ionicons
-                name={openBook === item.id ? 'chevron-down' : 'chevron-forward'}
-                size={15}
-                color={colors.inkSoft}
-              />
-              <Text style={styles.bookTitle} numberOfLines={1}>
-                {item.title}
-              </Text>
-              {typeof item.leaves === 'number' ? <Text style={styles.bookCount}>{item.leaves}</Text> : null}
-            </Press>
-            {openBook === item.id ? (
-              loading ? (
-                <View style={styles.loading}>
-                  <Spinner />
-                </View>
-              ) : (
-                (rows || []).map((r) => (
-                  <SubNode key={r.id} row={r} bookId={item.id} mode={app.mode} level={1} />
-                ))
-              )
-            ) : null}
-          </View>
-        )}
-      />
+      {app.source === 'shamela' ? (
+        <ShamelaBrowse />
+      ) : (
+        <FlatList
+          data={list}
+          keyExtractor={(b) => String(b.id)}
+          contentContainerStyle={{ paddingBottom: 24 }}
+          ListEmptyComponent={<Empty text="لا توجد كتب." />}
+          renderItem={({ item }) => (
+            <View>
+              <Press
+                onPress={() => void openBookNode(item)}
+                style={[styles.bookRow, app.book?.id === item.id ? styles.bookRowActive : null]}
+              >
+                <Ionicons
+                  name={openBook === item.id ? 'chevron-down' : 'chevron-forward'}
+                  size={15}
+                  color={colors.inkSoft}
+                />
+                <Text style={styles.bookTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
+                {typeof item.leaves === 'number' ? <Text style={styles.bookCount}>{item.leaves}</Text> : null}
+              </Press>
+              {openBook === item.id ? (
+                loading ? (
+                  <View style={styles.loading}>
+                    <Spinner />
+                  </View>
+                ) : (
+                  (rows || []).map((r) => (
+                    <SubNode key={r.id} row={r} bookId={item.id} mode={app.mode} level={1} />
+                  ))
+                )
+              ) : null}
+            </View>
+          )}
+        />
+      )}
     </View>
   )
 }
@@ -191,6 +219,12 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   seg: { flexDirection: 'row-reverse', backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: radius.md, padding: 3 },
+  srcSeg: {
+    flexDirection: 'row-reverse',
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.md,
+    padding: 3,
+  },
   segBtn: { flex: 1, paddingVertical: 7, borderRadius: radius.sm + 2, alignItems: 'center' },
   segActive: { backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3 },
   segText: { fontSize: 12.5, color: colors.inkSoft, fontWeight: '600' },

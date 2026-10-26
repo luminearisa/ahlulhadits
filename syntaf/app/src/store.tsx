@@ -4,7 +4,7 @@ import { apiGet, apiPost, apiPut, qs } from './api'
 import { plainText, renderMarkup, stripDiacritics } from './render'
 import { useAuth } from './auth'
 import type {
-  Bookmark, BookRow, Chapter, HadithServices, Item, Mode, Rawy, ServiceRowLite, TreeRow,
+  Bookmark, BookRow, Chapter, HadithServices, Item, Kind, Mode, Rawy, ServiceRowLite, Source, TreeRow,
 } from './types'
 
 /** True when a `/hadith/:id/services` payload actually carries service rows.
@@ -43,6 +43,12 @@ export interface ChapterItem {
 
 interface AppCtx {
   mode: Mode
+  source: Source
+  setSource: (s: Source) => void
+  /** Page id the Shamela corpus should open (set when navigating from a
+   *  saved bookmark); `null` when there is nothing pending. */
+  shamelaPage: string | null
+  openShamelaPage: (id: string | null) => void
   books: BookRow[]
   book: BookRow | null
   current: (Item & { kind: Mode; isChapter?: boolean }) | Chapter | null
@@ -92,7 +98,7 @@ interface AppCtx {
   info: (title: string, html: string) => void
   /** Set of bookmarked items keyed `${kind}:${item_id}`. */
   bookmarks: Record<string, boolean>
-  isBookmarked: (kind: Mode, id: number) => boolean
+  isBookmarked: (kind: Kind, id: number) => boolean
   loadBookmarks: () => Promise<void>
 }
 
@@ -101,6 +107,8 @@ const Ctx = createContext<AppCtx | null>(null)
 export function AppProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const [mode, setMode] = useState<Mode>('hadith')
+  const [source, setSource] = useState<Source>('sunan')
+  const [shamelaPage, setShamelaPage] = useState<string | null>(null)
   const [cache, setCache] = useState<{ hadith: BookRow[] | null; service: BookRow[] | null }>({
     hadith: null,
     service: null,
@@ -144,13 +152,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [user])
 
   const isBookmarked = useCallback(
-    (kind: Mode, id: number) => !!bookmarks[`${kind}:${id}`],
+    (kind: Kind, id: number) => !!bookmarks[`${kind}:${id}`],
     [bookmarks],
   )
 
   useEffect(() => {
     void loadBookmarks()
   }, [loadBookmarks])
+
+  // Open a Shamela page from elsewhere (e.g. a saved bookmark): switch the
+  // active source and hand the page id to the Shamela pane to consume.
+  const openShamelaPage = useCallback((id: string | null) => {
+    setShamelaPage(id)
+    if (id) setSource('shamela')
+  }, [])
 
   const books = mode === 'service' ? cache.service : cache.hadith
   const booksRef = useRef<BookRow[] | null>(null)
@@ -622,6 +637,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     bookTitleOf, openRawyById, openRawyLink, openGharib, openAyah, openAlam, openSubject,
     openPageView, openEdition, openStats, openDefinitions, info,
     bookmarks, isBookmarked, loadBookmarks,
+    source, setSource, shamelaPage, openShamelaPage,
   }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

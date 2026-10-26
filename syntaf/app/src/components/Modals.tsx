@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../store'
 import { useAuth } from '../auth'
 import { apiDelete, apiGet, apiPost, apiPut } from '../api'
-import type { Bookmark, HistoryRow, Mode, Note } from '../types'
+import type { Bookmark, HistoryRow, Kind, Mode, Note } from '../types'
 
 function Overlay({ children, wide, onClose }: { children: React.ReactNode; wide?: boolean; onClose: () => void }) {
   return (
@@ -343,6 +343,17 @@ function LibraryModal({ onClose, initial }: { onClose: () => void; initial?: 'bo
     }
   }
 
+  // Open a saved row: Shamela rows carry a `book-page` compound id, while
+  // the hadith/service rows navigate through the regular store.
+  const openSaved = (kind: Kind, itemId: number, bookId: number | null) => {
+    onClose()
+    if (kind === 'shamela') {
+      void app.openShamelaPage(bookId ? `${bookId}-${itemId}` : null)
+    } else {
+      void app.go(itemId, kind)
+    }
+  }
+
   useEffect(() => {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -394,12 +405,9 @@ function LibraryModal({ onClose, initial }: { onClose: () => void; initial?: 'bo
               <div
                 className="ri"
                 key={b.id}
-                onClick={() => {
-                  onClose()
-                  void app.go(b.item_id, b.kind)
-                }}
+                onClick={() => openSaved(b.kind, b.item_id, b.book_id)}
               >
-                <div className="m">{b.kind === 'service' ? 'خدمة' : 'حديث'}</div>
+                <div className="m">{b.kind === 'shamela' ? 'شاملة' : b.kind === 'service' ? 'خدمة' : 'حديث'}</div>
                 <div className="t">{b.title || `#${b.item_id}`}</div>
                 <button
                   className="btn ghost"
@@ -462,8 +470,7 @@ function LibraryModal({ onClose, initial }: { onClose: () => void; initial?: 'bo
                   <button
                     className="btn"
                     onClick={() => {
-                      onClose()
-                      void app.go(n.item_id, n.kind)
+                      openSaved(n.kind, n.item_id, n.book_id)
                     }}
                   >
                     فتح
@@ -490,12 +497,9 @@ function LibraryModal({ onClose, initial }: { onClose: () => void; initial?: 'bo
               <div
                 className="ri"
                 key={h.id}
-                onClick={() => {
-                  onClose()
-                  void app.go(h.item_id, h.kind)
-                }}
+                onClick={() => openSaved(h.kind, h.item_id, null)}
               >
-                <div className="m">{h.kind === 'service' ? 'خدمة' : 'حديث'}</div>
+                <div className="m">{h.kind === 'shamela' ? 'شاملة' : h.kind === 'service' ? 'خدمة' : 'حديث'}</div>
                 <div className="t">{h.title || `#${h.item_id}`}</div>
               </div>
             ))}

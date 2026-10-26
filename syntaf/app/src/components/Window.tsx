@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { useAuth } from '../auth'
+import { ShamelaProvider } from '../shamela'
 import MenuBar from './MenuBar'
 import Toolbar from './Toolbar'
 import Sidebar from './Sidebar'
 import Reader from './Reader'
+import Shamela from './Shamela'
 import ServiceDock from './ServiceDock'
 import Modals from './Modals'
 import type { Mode } from '../types'
@@ -37,13 +39,17 @@ export default function Window() {
     }
   }, [])
 
+  const isShamela = app.source === 'shamela'
+
   return (
-    <>
+    <ShamelaProvider>
       <div className="tahoe-bg" />
       <div className={`hw-stage${framed ? ' framed' : ''}`}>
         <div className="hw-window">
           <div className="hw-titlebar">
-            <div className="hw-title">أهل الحديث — جامع السنة النبوية</div>
+            <div className="hw-title">
+              أهل الحديث — {isShamela ? 'المكتبة الشاملة' : 'جامع السنة النبوية'}
+            </div>
             <div className="hw-title-actions">
               <button className="tb-btn" onClick={() => setShowSidebar((v) => !v)} title="إظهار/إخفاء الشجرة">
                 <span className="ic">◧</span> الشجرة
@@ -60,26 +66,32 @@ export default function Window() {
           </div>
 
           <MenuBar />
-          <Toolbar />
+          {!isShamela && <Toolbar />}
 
           <div className="hw-body">
-            {showSidebar && <Sidebar />}
-            <Reader />
+            {isShamela ? (
+              <Shamela />
+            ) : (
+              <>
+                {showSidebar && <Sidebar />}
+                <Reader />
+              </>
+            )}
           </div>
 
-          <ServiceDock />
+          {!isShamela && <ServiceDock />}
 
           <div className="statusbar">
             {app.loading ? <span className="spinner" /> : <span>●</span>}
             <span>{app.status}</span>
             <span className="grow" />
-            <span>{app.mode === 'service' ? 'كتب خدمية' : 'كتب المتون'}</span>
+            <span>{isShamela ? 'المكتبة الشاملة' : app.mode === 'service' ? 'كتب خدمية' : 'كتب المتون'}</span>
             <span>جزء/صفحة: {app.pageIndicator}</span>
           </div>
         </div>
       </div>
       <Modals />
       {app.toast && <div className="toast">{app.toast}</div>}
-    </>
+    </ShamelaProvider>
   )
 }
