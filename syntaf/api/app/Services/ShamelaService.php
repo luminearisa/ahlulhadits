@@ -27,6 +27,82 @@ class ShamelaService
         return $s === null ? '' : trim($s);
     }
 
+    /** Strip Shamela inline markup (<sN> field markers, <span data-type="title">, stray tags). */
+    public static function clean(?string $s): string
+    {
+        if ($s === null || $s === '') {
+            return '';
+        }
+        $s = (string) $s;
+        $s = preg_replace('/<s\d+>/i', "\n", $s);
+        $s = preg_replace('#</s\d+>#i', '', $s);
+        $s = preg_replace('#<span[^>]*data-type=[\'"]?title[\'"]?[^>]*>#i', "\n", $s);
+        $s = preg_replace('#</span>#i', '', $s);
+        $s = preg_replace('#<br\s*/?>#i', "\n", $s);
+        $s = preg_replace('/<[^>]{1,400}>/', '', $s);
+        $s = str_replace(
+            ['&nbsp;', '&amp;', '&lt;', '&gt;', '&quot;', '&#39;'],
+            [' ', '&', '<', '>', '"', "'"],
+            $s
+        );
+        $s = preg_replace("/[ \t]+\n/u", "\n", $s);
+        $s = preg_replace("/\n{3,}/u", "\n\n", $s);
+
+        return trim($s);
+    }
+
+    /** Highlighted snippet around the first match of the term in already-cleaned text. */
+    public static function snippet(string $body, string $term, int $radius = 14): string
+    {
+        if ($body === '') {
+            return '';
+        }
+        $words = preg_split('/\s+/u', $body) ?: [];
+        $targets = [];
+        foreach (preg_split('/\s+/u', self::normA($term)) ?: [] as $w) {
+            if (mb_strlen($w) >= 2) {
+                $targets[$w] = true;
+            }
+        }
+        if (! $targets) {
+            return mb_substr($body, 0, 240);
+        }
+        $match = function (string $n) use ($targets): bool {
+            if ($n === '') {
+                return false;
+            }
+            if (isset($targets[$n])) {
+                return true;
+            }
+            foreach (array_keys($targets) as $t) {
+                if (mb_strlen($t) >= 4 && mb_strpos($n, $t) === 0) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        $hit = -1;
+        foreach ($words as $i => $w) {
+            if ($match(self::normA($w))) {
+                $hit = $i;
+                break;
+            }
+        }
+        if ($hit < 0) {
+            return mb_substr($body, 0, 240);
+        }
+        $from = max(0, $hit - $radius);
+        $to = min(count($words), $hit + $radius + 1);
+        $out = [];
+        for ($i = $from; $i < $to; $i++) {
+            $w = $words[$i];
+            $out[] = $match(self::normA($w)) ? '[[['.$w.']]]' : $w;
+        }
+
+        return ($from > 0 ? '…' : '').implode(' ', $out).($to < count($words) ? '…' : '');
+    }
+
     public function stats(): array
     {
         return [
@@ -124,23 +200,34 @@ class ShamelaService
 
     public function bookTitles(int $id): array
     {
-        return $this->q('
+        $rows = $this->q('
             select t.id, t.page, coalesce(m.parent, 0) parent, t.body
             from title t
             left join title_meta m
               on m.book = t.book and m.tid = cast(substr(t.id, instr(t.id, \'-\') + 1) as integer)
             where t.book = ? order by t.page, t.id', [$id]);
+        foreach ($rows as $r) {
+            $r->body = self::clean($r->body ?? '');
+        }
+
+        return $rows;
     }
 
     public function bookPages(int $id, int $limit, int $offset): array
     {
-        return $this->q('
+        $rows = $this->q('
             select p.id, p.page, p.body, p.foot,
                    coalesce(m.part, \'\') part, coalesce(m.number, 0) number
             from page p
             left join page_meta m
               on m.book = p.book and m.pid = cast(substr(p.id, instr(p.id, \'-\') + 1) as integer)
             where p.book = ? order by p.page, p.id limit ? offset ?', [$id, max(1, min($limit, 500)), max(0, $offset)]);
+        foreach ($rows as $r) {
+            $r->body = self::clean($r->body ?? '');
+            $r->foot = self::clean($r->foot ?? '');
+        }
+
+        return $rows;
     }
 
     public function page(string $id): ?array
@@ -158,6 +245,8 @@ class ShamelaService
             return null;
         }
         $out = (array) $p;
+        $out['body'] = self::clean($out['body'] ?? '');
+        $out['foot'] = self::clean($out['foot'] ?? '');
         $pid = (int) explode('-', $id)[1] ?? 0;
         $out['prev'] = $this->one('select id, page from page where book = ? and page < ? order by page desc limit 1', [$p->book, $p->page]);
         $out['next'] = $this->one('select id, page from page where book = ? and page > ? order by page asc limit 1', [$p->book, $p->page]);
@@ -209,33 +298,51 @@ class ShamelaService
     public function search(?string $term, int $limit): array
     {
         $term = self::trim($term);
+        $limit = max(1, min($limit, 100));
         if (mb_strlen($term) < 2) {
             return ['term' => $term, 'results' => []];
         }
+        $ids = [];
         $fq = self::ftsQuery($term);
-        if ($fq === '') {
+        if ($fq !== '') {
+            try {
+                foreach ($this->q('select rowid from page_fts where page_fts match ? order by rank limit ?', [$fq, $limit]) as $r) {
+                    $ids[] = (int) $r->rowid;
+                }
+            } catch (\Throwable $e) {
+                $ids = [];
+            }
+        }
+        if (! $ids) {
+            foreach ($this->q('select rowid from page where body like ? limit ?', ['%'.$term.'%', $limit]) as $r) {
+                $ids[] = (int) $r->rowid;
+            }
+        }
+        if (! $ids) {
             return ['term' => $term, 'results' => []];
         }
-        try {
-            $rows = $this->q("
-                select p.id, p.book, p.page, coalesce(b.name,'') bookName,
-                       snippet(page_fts, 0, '[[[', ']]]', '…', 14) snip
-                from page_fts f
-                join page p on p.rowid = f.rowid
-                left join book b on b.book_id = p.book
-                where page_fts match ? order by rank limit ?", [$fq, max(1, min($limit, 100))]);
-        } catch (\Throwable $e) {
-            $rows = [];
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $map = [];
+        foreach ($this->q("select p.rowid rid, p.id, p.book, p.page, p.body, coalesce(b.name,'') bookName
+                          from page p left join book b on b.book_id = p.book
+                          where p.rowid in ({$ph})", $ids) as $m) {
+            $map[(int) $m->rid] = $m;
         }
-        if (! $rows) {
-            $like = '%'.$term.'%';
-            $rows = $this->q("
-                select p.id, p.book, p.page, coalesce(b.name,'') bookName,
-                       substr(p.body, 1, 240) snip
-                from page p left join book b on b.book_id = p.book
-                where p.body like ? order by p.book, p.page limit ?", [$like, max(1, min($limit, 100))]);
+        $out = [];
+        foreach ($ids as $rid) {
+            if (! isset($map[$rid])) {
+                continue;
+            }
+            $m = $map[$rid];
+            $out[] = [
+                'id' => $m->id,
+                'book' => (int) $m->book,
+                'page' => (int) $m->page,
+                'bookName' => $m->bookName,
+                'snip' => self::snippet(self::clean($m->body ?? ''), $term),
+            ];
         }
 
-        return ['term' => $term, 'results' => $rows];
+        return ['term' => $term, 'results' => $out];
     }
 }
