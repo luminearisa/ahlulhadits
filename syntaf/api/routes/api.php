@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CorpusController;
 use App\Http\Controllers\Api\ShamelaController;
@@ -54,6 +55,13 @@ Route::middleware('api.token')->prefix('shamela')->group(function () {
     Route::get('page/{id}', [ShamelaController::class, 'page']);
     Route::get('author/{id}', [ShamelaController::class, 'author']);
     Route::get('search', [ShamelaController::class, 'search']);
+});
+
+// Hadith AI (شرح الحديث) — explanations are generated server-side and cached
+// in the app database. Throttled to keep the provider bill predictable.
+Route::middleware('api.token')->prefix('ai')->group(function () {
+    Route::get('hadith/{id}', [AiController::class, 'show']);
+    Route::post('hadith/{id}', [AiController::class, 'explain'])->middleware('throttle:20,1');
 });
 
 Route::middleware('api.token')->prefix('me')->group(function () {

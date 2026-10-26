@@ -1,11 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { useLinks } from '../links'
+import AiPanel from './AiPanel'
 
 export default function Reader() {
   const app = useApp()
   const links = useLinks()
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [aiOpen, setAiOpen] = useState(false)
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0
@@ -34,6 +36,7 @@ export default function Reader() {
   const cur = app.current
   const next = cur?.next as { id: number } | null | undefined
   const prev = cur?.prev as { id: number } | null | undefined
+  const canExplain = Boolean(cur && app.mode === 'hadith' && !(cur as { isChapter?: boolean }).isChapter && cur.id)
 
   return (
     <div className="hw-main">
@@ -46,6 +49,15 @@ export default function Reader() {
         <button className="tb-btn" disabled={!next} onClick={() => next && void app.go(next.id, app.mode)}>
           التالي ›
         </button>
+        {canExplain && (
+          <button
+            className="tb-btn ai-launch"
+            onClick={() => setAiOpen(true)}
+            title="شرح هذا الحديث بالذكاء الاصطناعي"
+          >
+            <span className="ai-spark">✦</span> شرح بالذكاء
+          </button>
+        )}
       </div>
 
       {app.loading && <div className="loadbar" role="progressbar" aria-label="جارٍ التحميل" />}
@@ -85,6 +97,11 @@ export default function Reader() {
           </article>
         )}
       </div>
+      <AiPanel
+        id={canExplain ? Number(cur?.id) : null}
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+      />
     </div>
   )
 }

@@ -154,6 +154,30 @@ book definitions, statistics, subject lists, book comparison, deep links
 Added: user accounts, bookmarks, notes, reading history, and the redesigned
 macOS-Tahoe UI.
 
+## Hadith AI (شرح الحديث)
+
+A side panel in the hadith reader explains the open hadith, grounded in the
+local corpus: matn, takhrij books, scholar judgments, isnads, and parallel
+narrations. Modes: `syarh` (deep explanation), `takhrij`, `gharib`, `faedah`;
+answers default to Indonesian and can be switched to Arabic. Generated text is
+cached in `ai_explanations` per `(hadith, mode, lang)`.
+
+Endpoints (Bearer auth, 20 requests/minute):
+
+* `GET  /api/ai/hadith/{id}?mode=&lang=` — read cache only
+* `POST /api/ai/hadith/{id}` — `{ mode, lang, fresh }` — generate/return cache
+
+Configuration (`api/.env`), any OpenAI-compatible endpoint:
+
+```
+AI_BASE_URL=https://api.parasail.io/v1
+AI_API_KEY=...
+AI_MODEL=deepseek-ai/DeepSeek-V4.1-Flash
+AI_TIMEOUT=240
+AI_MAX_TOKENS=5000
+AI_REASONING_EFFORT=none   # none = fast; low/medium = deeper but slower
+```
+
 ## Notes on fidelity
 
 * The corpus DB is the **only** source of text; nothing is fabricated. If a
