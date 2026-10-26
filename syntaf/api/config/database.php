@@ -57,6 +57,19 @@ return [
             'transaction_mode' => 'DEFERRED',
         ],
 
+        // Read-only Shamela (المكتبة الشاملة) database, built from the 1446.1 ISO.
+        'shamela' => [
+            'driver' => 'sqlite',
+            'url' => null,
+            'database' => env('SHAMELA_DB_PATH', base_path('../data/shamela.db')),
+            'prefix' => '',
+            'foreign_key_constraints' => false,
+            'busy_timeout' => null,
+            'journal_mode' => null,
+            'synchronous' => null,
+            'transaction_mode' => 'DEFERRED',
+        ],
+
         'mysql' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),

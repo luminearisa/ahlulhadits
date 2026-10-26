@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CorpusController;
+use App\Http\Controllers\Api\ShamelaController;
 use App\Http\Controllers\Api\UserDataController;
 use Illuminate\Support\Facades\Route;
 
@@ -40,6 +41,19 @@ Route::middleware('api.token')->prefix('corpus')->group(function () {
     Route::get('definitions', [CorpusController::class, 'definitions']);
     Route::get('subject/{id}', [CorpusController::class, 'subject']);
     Route::get('compare', [CorpusController::class, 'compare']);
+});
+
+// Shamela (المكتبة الشاملة) — separate read-only corpus, same auth gate.
+Route::middleware('api.token')->prefix('shamela')->group(function () {
+    Route::get('stats', [ShamelaController::class, 'stats']);
+    Route::get('categories', [ShamelaController::class, 'categories']);
+    Route::get('books', [ShamelaController::class, 'books']);
+    Route::get('book/{id}', [ShamelaController::class, 'book']);
+    Route::get('book/{id}/titles', [ShamelaController::class, 'bookTitles']);
+    Route::get('book/{id}/pages', [ShamelaController::class, 'bookPages']);
+    Route::get('page/{id}', [ShamelaController::class, 'page']);
+    Route::get('author/{id}', [ShamelaController::class, 'author']);
+    Route::get('search', [ShamelaController::class, 'search']);
 });
 
 Route::middleware('api.token')->prefix('me')->group(function () {

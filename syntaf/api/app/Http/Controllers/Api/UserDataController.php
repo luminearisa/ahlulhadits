@@ -24,7 +24,7 @@ class UserDataController extends Controller
     public function addBookmark(Request $r)
     {
         $data = $r->validate([
-            'kind' => ['nullable', 'in:hadith,service'],
+            'kind' => ['nullable', 'in:hadith,service,shamela'],
             'item_id' => ['required', 'integer'],
             'book_id' => ['nullable', 'integer'],
             'title' => ['nullable', 'string', 'max:512'],
@@ -63,7 +63,7 @@ class UserDataController extends Controller
     {
         $data = $r->validate([
             'id' => ['nullable', 'integer'],
-            'kind' => ['nullable', 'in:hadith,service'],
+            'kind' => ['nullable', 'in:hadith,service,shamela'],
             'item_id' => ['required', 'integer'],
             'book_id' => ['nullable', 'integer'],
             'title' => ['nullable', 'string', 'max:512'],
@@ -109,7 +109,7 @@ class UserDataController extends Controller
     public function addHistory(Request $r)
     {
         $data = $r->validate([
-            'kind' => ['nullable', 'in:hadith,service'],
+            'kind' => ['nullable', 'in:hadith,service,shamela'],
             'item_id' => ['required', 'integer'],
             'title' => ['nullable', 'string', 'max:512'],
         ]);
