@@ -51,22 +51,49 @@ Kredensial diambil otomatis dari
 
 - **Resumable**: progres per halaman disimpan di `progress_<namespace>.sqlite`
   (tabel `done` + `last_rowid`). Tekan `Ctrl+C`, jalankan lagi, lanjut dari
-  posisi terakhir. `--restart` untuk mulai dari awal.
-- **Rotasi key + cooldown**: kena HTTP 429 → key itu diistirahatkan 60 detik,
-  key lain lanjut. Retry dengan backoff untuk 5xx/network.
-- **Rate limit**: `--rpm` (request embed per menit) membatasi laju.
+  posisi terakhir. `--restart` untuk mulai dari awal. `--full-scan` memindai
+  dari awal tapi tetap melewati halaman yang sudah selesai (untuk memperbaiki
+  halaman yang terlewat).
+- **Batching lintas halaman**: chunk dari banyak halaman digabung sampai
+  `--embed-batch` (default 50) per request. Kuota Gemini dibatasi **per
+  request**, bukan per chunk — ini membuat ingest ±10× lebih hemat kuota.
+- **Berhenti aman saat kuota habis**: kalau Gemini menjawab 429 "per day",
+  skrip langsung berhenti tanpa menandai halaman gagal sebagai selesai, jadi
+  bisa dilanjutkan besok tanpa kehilangan data.
+- **Rotasi key + cooldown**: key mati (401/403) otomatis dibuang; 429 rate
+  limit biasa → key diistirahatkan 60 detik, key lain lanjut.
 - **Idempotent**: `upsert` menimpa ID yang sama, jadi menjalankan ulang tidak
   menggandakan vektor.
-- **Aman**: `--estimate` dan `--no-upsert` tidak menyentuh Pinecone.
+- **Aman**: `--estimate`, `--no-upsert`, dan `--fake-embed` tidak menyentuh
+  kuota Gemini.
 
 ## Status (diperiksa 27 Okt 2026)
 
-- **Gemini key: hanya 1 dari 7 yang aktif.** Sisanya `suspended` (403) atau
+- **Gemini key: 2 aktif** (1 lama + 1 baru). 6 key lain `suspended` (403) atau
   service account-nya dihapus (401). Jalankan `--check-keys`; skrip otomatis
   membuang key mati.
 - **Sudah diuji tulis ke Pinecone** (namespace uji `test_write`, 2 vektor,
   lalu dihapus lagi) → jalur upsert terbukti bekerja.
+- **Ingest nyata berjalan**: المجموع شرح المهذب (book 2186) ke namespace
+  `test_syafii`. 1.234/4.868 halaman selesai saat kuota harian gratis habis.
+  Sisa 3.634 halaman; `auto_resume.sh` akan melanjutkan otomatis setelah kuota
+  reset.
 - Uji `--estimate`: 7.358.148 halaman → ±7,3 juta chunk, ±3,3 miliar token.
+
+## Kuota Gemini (temuan 27 Okt 2026)
+
+Free tier `gemini-embedding-2`: **1.000 request embedding per hari per key**.
+Batas ini per *request*, bukan per token/chunk — karena itu batching lintas
+halaman sangat penting.
+
+| Cara | Request untuk 1 kitab (4.868 hal, ±19.000 chunk) |
+|---|---|
+| 1 halaman = 1 request (lama) | ±4.900 request |
+| 50 chunk = 1 request (sekarang) | **±390 request** |
+
+Dengan 2 key (±2.000 request/hari) satu kitab besar selesai dalam belasan
+menit **setelah kuota harian reset**. Kuota gratis tidak realistis untuk
+8.425 kitab; untuk itu perlu billing.
 
 ## Skala & biaya (perkiraan) — PENTING
 
@@ -94,3 +121,16 @@ Artinya:
 3. Mulai dari satu kitab kecil (`--books <id>`), cek hasilnya lewat query.
 4. Baru jalankan penuh, namespace terpisah (`shamela_full`) agar tidak
    mengganggu index `chat` yang sekarang.
+
+## auto_resume.sh
+
+Pelanjut otomatis untuk satu kitab: mencoba setiap 30 menit sampai semua
+halaman selesai (berguna kalau kuota harian habis).
+
+```bash
+cd ~/syntaf-data/rag-ingest
+setsid nohup ./auto_resume.sh > /dev/null 2>&1 &
+tail -f auto_resume.log      # pantau
+kill $(cat auto_resume.pid)  # hentikan
+```
+

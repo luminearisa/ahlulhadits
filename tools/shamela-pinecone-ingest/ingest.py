@@ -26,6 +26,7 @@ Contoh:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -149,7 +150,7 @@ class RateLimiter:
 # --------------------------------------------------------------------------- #
 class Progress:
     def __init__(self, path: str):
-        self.db = sqlite3.connect(path, timeout=60)
+        self.db = sqlite3.connect(path, timeout=60, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("CREATE TABLE IF NOT EXISTS done(page_id TEXT PRIMARY KEY, chunks INTEGER, ts REAL)")
         self.db.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
@@ -157,7 +158,8 @@ class Progress:
         self._lock = threading.Lock()
 
     def last_rowid(self) -> int:
-        row = self.db.execute("SELECT v FROM meta WHERE k='last_rowid'").fetchone()
+        with self._lock:
+            row = self.db.execute("SELECT v FROM meta WHERE k='last_rowid'").fetchone()
         return int(row[0]) if row else 0
 
     def set_last_rowid(self, rowid: int) -> None:
@@ -166,7 +168,8 @@ class Progress:
             self.db.commit()
 
     def is_done(self, page_id: str) -> bool:
-        row = self.db.execute("SELECT 1 FROM done WHERE page_id=?", (page_id,)).fetchone()
+        with self._lock:
+            row = self.db.execute("SELECT 1 FROM done WHERE page_id=?", (page_id,)).fetchone()
         return row is not None
 
     def mark_done(self, page_id: str, chunks: int) -> None:
@@ -175,7 +178,8 @@ class Progress:
             self.db.commit()
 
     def count(self) -> int:
-        return self.db.execute("SELECT count(*) FROM done").fetchone()[0]
+        with self._lock:
+            return self.db.execute("SELECT count(*) FROM done").fetchone()[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -207,16 +211,27 @@ def chunk_text(text: str, size: int, overlap: int) -> List[str]:
 # --------------------------------------------------------------------------- #
 # Gemini embedding (batchEmbedContents).
 # --------------------------------------------------------------------------- #
+class GeminiUnavailable(RuntimeError):
+    """Kuota habis / layanan Gemini tidak tersedia. Jalankan ulang nanti."""
+
+
 class GeminiEmbedder:
-    def __init__(self, pool: KeyPool, limiter: RateLimiter, batch: int, retries: int = 4):
+    def __init__(self, pool: KeyPool, limiter: RateLimiter, batch: int, retries: int = 3, fake: bool = False):
         self.pool = pool
         self.limiter = limiter
         self.batch = batch
         self.retries = retries
+        self.fake = fake
         self.stats = {"requests": 0, "items": 0, "errors": 0}
 
     def embed(self, texts: List[str]) -> List[Optional[List[float]]]:
-        """Kembalikan list vektor sejajar dengan texts (None bila item gagal)."""
+        """Kembalikan list vektor sejajar dengan texts (None bila item gagal permanen).
+
+        Melempar GeminiUnavailable bila kuota habis / gangguan sementara, supaya
+        pemanggil berhenti tanpa menandai halaman selesai.
+        """
+        if self.fake:
+            return [self._fake_vec(t) for t in texts]
         out: List[Optional[List[float]]] = [None] * len(texts)
         for start in range(0, len(texts), self.batch):
             part = texts[start:start + self.batch]
@@ -224,6 +239,12 @@ class GeminiEmbedder:
             for j, v in enumerate(vecs):
                 out[start + j] = v
         return out
+
+    @staticmethod
+    def _fake_vec(text: str) -> List[float]:
+        """Vektor palsu deterministik untuk uji alur tanpa memakai kuota."""
+        h = hashlib.sha256(text.encode("utf-8")).digest()
+        return [((h[i % len(h)] / 255.0) - 0.5) for i in range(DIM)]
 
     def _embed_batch(self, texts: List[str]) -> List[Optional[List[float]]]:
         body = {
@@ -281,10 +302,15 @@ class GeminiEmbedder:
                 continue
 
             if r.status_code == 429:
+                body_txt = r.text or ""
+                if "per day" in body_txt or "per_day" in body_txt or "PerDay" in body_txt:
+                    self.stats["errors"] += 1
+                    raise GeminiUnavailable("kuota harian Gemini habis (reset sekitar tengah malam PT)")
                 last_err = "HTTP 429 (rate limit)"
                 self.pool.penalize(idx, 60)
                 attempts += 1
-                time.sleep(min(30, 2 ** attempts))
+                if attempts < self.retries:
+                    time.sleep(min(30, 2 ** attempts))
                 continue
 
             if 500 <= r.status_code < 600:
@@ -296,11 +322,13 @@ class GeminiEmbedder:
 
             # 4xx lain: biasanya payload/item rusak -> jangan retry seluruh batch
             last_err = "HTTP %d: %s" % (r.status_code, r.text[:240])
-            break
+            self.stats["errors"] += 1
+            print("  ! embed ditolak (%d item): %s" % (len(texts), last_err), file=sys.stderr)
+            return [None] * len(texts)
 
+        # retry habis -> anggap layanan/kuota tidak tersedia, jangan tandai halaman selesai
         self.stats["errors"] += 1
-        print("  ! embed gagal (%d item): %s" % (len(texts), last_err), file=sys.stderr)
-        return [None] * len(texts)
+        raise GeminiUnavailable("%s (setelah %d percobaan)" % (last_err, self.retries))
 
 
 # --------------------------------------------------------------------------- #
@@ -429,11 +457,33 @@ def check_keys(keys: List[str]) -> None:
     print("Key aktif: %d / %d" % (ok, len(keys)))
 
 
+def keys_from_file(path: str) -> List[str]:
+    """Baca daftar key dari file teks: satu key per baris atau dipisah koma.
+
+    Baris kosong dan baris berawalan '#' diabaikan.
+    """
+    keys: List[str] = []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            for part in line.split(","):
+                part = part.strip()
+                if part:
+                    keys.append(part)
+    return keys
+
+
 def run(args: argparse.Namespace) -> None:
     gem_keys, host, pkey = [], "", ""
     if args.rag_engine and os.path.exists(args.rag_engine):
         gem_keys, host, pkey = keys_from_rag_engine(args.rag_engine)
 
+    if args.gemini_keys_file and os.path.exists(args.gemini_keys_file):
+        file_keys = keys_from_file(args.gemini_keys_file)
+        if file_keys:
+            gem_keys = file_keys
     if args.gemini_keys:
         gem_keys = [k for k in args.gemini_keys.split(",") if k.strip()]
     if args.pinecone_host:
@@ -442,7 +492,11 @@ def run(args: argparse.Namespace) -> None:
         pkey = args.pinecone_key
 
     if not gem_keys:
-        raise SystemExit("Tidak ada Gemini key (isi --gemini-keys atau --rag-engine).")
+        raise SystemExit("Tidak ada Gemini key (isi --gemini-keys-file, --gemini-keys, atau --rag-engine).")
+
+    # buang duplikat, pertahankan urutan
+    seen = set()
+    gem_keys = [k for k in gem_keys if not (k in seen or seen.add(k))]
 
     if args.check_keys:
         check_keys(gem_keys)
@@ -450,7 +504,7 @@ def run(args: argparse.Namespace) -> None:
 
     pool = KeyPool(gem_keys)
     limiter = RateLimiter(args.rpm)
-    embedder = GeminiEmbedder(pool, limiter, args.embed_batch)
+    embedder = GeminiEmbedder(pool, limiter, args.embed_batch, fake=args.fake_embed)
 
     books = [int(x) for x in args.books.split(",")] if args.books else None
 
@@ -475,8 +529,10 @@ def run(args: argparse.Namespace) -> None:
         where += " AND book IN (%s)" % ",".join("?" * len(books))
         params += books
 
-    start_rowid = 0 if args.restart else progress.last_rowid()
-    print("Namespace: %s | mulai rowid: %d | resume: %s" % (args.namespace, start_rowid, not args.restart))
+    start_rowid = 0 if (args.restart or args.full_scan) else progress.last_rowid()
+    print("Namespace: %s | mulai rowid: %d | resume: %s%s"
+          % (args.namespace, start_rowid, not args.restart,
+             " | full-scan" if args.full_scan else ""))
     if not args.no_upsert:
         print("PERINGATAN: ini menulis vektor ke Pinecone (namespace '%s')." % args.namespace)
 
@@ -484,20 +540,20 @@ def run(args: argparse.Namespace) -> None:
     processed_chunks = 0
     upserted = 0
     skipped = 0
+    failed_pages = 0
     t0 = time.time()
+    last_report = 0.0
     cur_rowid = start_rowid
 
-    while True:
-        rows = con.execute(
-            "SELECT rowid AS rid, id, book, page, body FROM page WHERE rowid > ? AND %s ORDER BY rowid LIMIT ?"
-            % where,
-            [cur_rowid] + params + [args.page_batch],
-        ).fetchall()
-        if not rows:
-            break
+    def handle_group(group) -> Tuple[int, int, int, List[str]]:
+        """Worker: embed + upsert sekumpulan halaman dalam SATU request.
 
-        for row in rows:
-            cur_rowid = row["rid"]
+        Menggabungkan chunk dari banyak halaman sekaligus supaya kuota Gemini
+        (dibatasi per *request*, bukan per chunk) terpakai efisien.
+        -> (halaman_selesai, jumlah_chunk, vektor_di_upsert, daftar_pid_ditolak)
+        """
+        items = []  # (row, pid, chunks)
+        for row in group:
             pid = str(row["id"] or ("%s-%s" % (row["book"], row["page"])))
             if progress.is_done(pid):
                 continue
@@ -505,14 +561,25 @@ def run(args: argparse.Namespace) -> None:
             if len(body) < args.min_chars:
                 progress.mark_done(pid, 0)
                 continue
+            items.append((row, pid, chunk_text(body, args.chunk_size, args.chunk_overlap)))
 
-            chunks = chunk_text(body, args.chunk_size, args.chunk_overlap)
-            vecs = embedder.embed(chunks)
+        if not items:
+            return 0, 0, 0, []
 
-            vectors = []
-            for i, (txt, vec) in enumerate(zip(chunks, vecs)):
+        texts = [c for _, _, ch in items for c in ch]
+        vecs = embedder.embed(texts)
+
+        vectors = []
+        rejected: List[str] = []
+        pos = 0
+        for row, pid, chunks in items:
+            page_vecs = vecs[pos:pos + len(chunks)]
+            pos += len(chunks)
+            n_ok = 0
+            for i, (txt, vec) in enumerate(zip(chunks, page_vecs)):
                 if not vec:
                     continue
+                n_ok += 1
                 vectors.append({
                     "id": "%s_%d" % (pid, i),
                     "values": vec,
@@ -524,47 +591,106 @@ def run(args: argparse.Namespace) -> None:
                         "chars": len(txt),
                     },
                 })
+            if n_ok == len(chunks):
+                progress.mark_done(pid, len(chunks))
+            else:
+                rejected.append(pid)
 
-            if pc is not None and vectors:
-                upserted += pc.upsert(vectors)
+        n_up = pc.upsert(vectors) if (pc is not None and vectors) else 0
+        return len(items) - len(rejected), len(texts), n_up, rejected
 
-            progress.mark_done(pid, len(chunks))
-            processed_pages += 1
-            processed_chunks += len(chunks)
-            if not vectors:
-                skipped += 1
+    stop = False
+    workers = max(1, int(args.concurrency or 1))
 
-            if args.max_pages and processed_pages >= args.max_pages:
-                stop = True
-                break
-        else:
-            stop = False
+    def report(force: bool = False) -> None:
+        nonlocal last_report
+        now = time.time()
+        if not force and now - last_report < 15:
+            return
+        last_report = now
+        rate = processed_pages / max(1e-9, now - t0)
+        print(
+            "[%s] halaman=%d chunk=%d upsert=%d ditolak=%d | %.1f hal/s | ETA %s"
+            % (
+                time.strftime("%H:%M:%S"),
+                processed_pages,
+                processed_chunks,
+                upserted,
+                failed_pages,
+                rate,
+                eta(processed_pages, args.expected_pages or processed_pages, t0),
+            ),
+            flush=True,
+        )
 
-        progress.set_last_rowid(cur_rowid)
+    def build_groups(rows):
+        """Kelompokkan halaman supaya 1 grup kira-kira memenuhi kuota 1 request."""
+        groups, cur, acc = [], [], 0
+        for row in rows:
+            L = len(row["body"] or "")
+            est = 1 if L <= args.chunk_size else 1 + (L - args.chunk_size) // max(
+                1, args.chunk_size - args.chunk_overlap)
+            if cur and acc + est > args.embed_batch:
+                groups.append(cur)
+                cur, acc = [], 0
+            cur.append(row)
+            acc += est
+        if cur:
+            groups.append(cur)
+        return groups
 
-        if processed_pages and processed_pages % 25 == 0:
-            rate = processed_pages / max(1e-9, time.time() - t0)
-            print(
-                "[%s] halaman=%d chunk=%d upsert=%d gagal=%d | %.1f hal/s | resume ETA %s"
-                % (
-                    time.strftime("%H:%M:%S"),
-                    processed_pages,
-                    processed_chunks,
-                    upserted,
-                    skipped,
-                    rate,
-                    eta(processed_pages, args.expected_pages or processed_pages, t0),
-                )
-            )
+    try:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            print("Worker paralel: %d | rpm: %d | chunk/request: %d"
+                  % (workers, args.rpm, args.embed_batch))
+            while not stop:
+                rows = con.execute(
+                    "SELECT rowid AS rid, id, book, page, body FROM page WHERE rowid > ? AND %s ORDER BY rowid LIMIT ?"
+                    % where,
+                    [cur_rowid] + params + [args.page_batch],
+                ).fetchall()
+                if not rows:
+                    break
 
-        if stop:
-            print("Batas --max-pages tercapai.")
-            break
+                groups = build_groups(rows)
+                futures = [(g, ex.submit(handle_group, g)) for g in groups]
+                batch_failed = False
+                for group, fut in futures:
+                    try:
+                        n_pages, n_chunks, n_up, rejected = fut.result()
+                    except GeminiUnavailable as e:
+                        print("\n!! Gemini tidak tersedia: %s" % e, file=sys.stderr)
+                        print("!! Berhenti aman. Progres tersimpan; jalankan lagi nanti.", file=sys.stderr)
+                        batch_failed = True
+                        stop = True
+                        for _, pending in futures:
+                            pending.cancel()
+                        break
+                    processed_pages += n_pages
+                    processed_chunks += n_chunks
+                    upserted += n_up
+                    if rejected:
+                        failed_pages += len(rejected)
+                        for pid in rejected:
+                            print("  ! halaman %s ditolak Gemini (4xx), dilewati" % pid, file=sys.stderr)
+                    cur_rowid = max(cur_rowid, group[-1]["rid"])
+                    report()
+                    if args.max_pages and processed_pages >= args.max_pages:
+                        stop = True
+                        break
+
+                if not batch_failed:
+                    progress.set_last_rowid(cur_rowid)
+                else:
+                    break
+                report()
+    except KeyboardInterrupt:
+        print("\nDihentikan pengguna. Progres tersimpan.", file=sys.stderr)
 
     con.close()
     print(
         "SELESAI. halaman=%d chunk=%d vektor_upsert=%d gagal=%d total_done=%d"
-        % (processed_pages, processed_chunks, upserted, skipped, progress.count())
+        % (processed_pages, processed_chunks, upserted, failed_pages, progress.count())
     )
     print("Gemini:", embedder.stats)
     if pc is not None:
@@ -578,6 +704,8 @@ def build_parser() -> argparse.ArgumentParser:
         "~/domains/al-wafi.sch.id/public_html/chat/php/RAGEngine.php"),
         help="Ambil Gemini keys + Pinecone host/key dari file ini")
     p.add_argument("--gemini-keys", default="", help="Daftar key dipisah koma (menimpa --rag-engine)")
+    p.add_argument("--gemini-keys-file", default=os.path.expanduser("~/syntaf-data/rag-ingest/gemini_keys.txt"),
+                   help="File daftar key (satu per baris / dipisah koma; menimpa --rag-engine)")
     p.add_argument("--pinecone-host", default="")
     p.add_argument("--pinecone-key", default="")
     p.add_argument("--namespace", default="shamela_full")
@@ -589,7 +717,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--embed-batch", type=int, default=50)
     p.add_argument("--upsert-batch", type=int, default=100)
     p.add_argument("--page-batch", type=int, default=200)
-    p.add_argument("--concurrency", type=int, default=1, help="(dicadangkan; saat ini single-thread)")
+    p.add_argument("--concurrency", type=int, default=4, help="Jumlah worker paralel (default 4)")
     p.add_argument("--rpm", type=int, default=60, help="Batas request embed per menit")
     p.add_argument("--max-pages", type=int, default=0)
     p.add_argument("--expected-pages", type=int, default=0, help="Untuk ETA")
@@ -597,6 +725,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--check-keys", action="store_true", help="Uji semua Gemini key lalu keluar")
     p.add_argument("--no-upsert", action="store_true", help="Embed tapi jangan tulis ke Pinecone")
     p.add_argument("--restart", action="store_true", help="Abaikan progress, mulai dari awal")
+    p.add_argument("--full-scan", action="store_true",
+                   help="Pindai dari baris pertama tapi tetap lewati halaman yang sudah selesai "
+                        "(untuk memperbaiki halaman yang terlewat)")
+    p.add_argument("--fake-embed", action="store_true",
+                   help="Uji alur tanpa memanggil Gemini (vektor palsu, tidak memakai kuota)")
     return p
 
 
